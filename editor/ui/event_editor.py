@@ -32,15 +32,7 @@ FILTERS = [("All", None, None), ("All but notes", {CC, BEND, PRESSURE, POLY_PRES
            ("Volume", {CC}, 7), ("Controller", {CC}, None), ("Pitch Bend", {BEND}, None),
            ("Aftertouch", {PRESSURE, POLY_PRESSURE}, None)]
 ADD_KINDS = [NOTE, CC, BEND, PRESSURE, POLY_PRESSURE]
-CC_NAMES = {1: "Modulation", 2: "Breath", 4: "Foot", 5: "Portamento Time", 6: "Data Entry", 7: "Volume",
-            8: "Balance", 10: "Pan", 11: "Expression", 12: "Effect 1", 13: "Effect 2", 16: "General 1",
-            17: "General 2", 18: "General 3", 19: "General 4", 38: "Data Entry LSB", 64: "Sustain",
-            65: "Portamento", 66: "Sostenuto", 67: "Soft", 68: "Legato", 69: "Hold 2", 71: "Resonance",
-            72: "Release", 73: "Attack", 74: "Cutoff", 75: "Decay", 76: "Vibrato Rate", 77: "Vibrato Depth",
-            78: "Vibrato Delay", 80: "General 5", 81: "General 6", 82: "General 7", 83: "General 8",
-            84: "Portamento Control", 91: "Reverb", 92: "Tremolo", 93: "Chorus", 94: "Variation", 95: "Phaser",
-            96: "Data +", 97: "Data −", 98: "NRPN LSB", 99: "NRPN MSB", 100: "RPN LSB", 101: "RPN MSB",
-            120: "All Sound Off", 121: "Reset All Controllers", 123: "All Notes Off"}
+from ..core.controllers import CC_NAMES  # noqa: E402  (nomi dei controller, in core dal 2026-12-21)
 NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
 
 

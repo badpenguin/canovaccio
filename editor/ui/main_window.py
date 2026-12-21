@@ -26,6 +26,7 @@ from .notation import NotationView  # noqa: E402
 from .composer_dialogs import ChordDialog, ChordSymbolDialog, GuitarChordDialog  # noqa: E402
 from .note_editing import NoteEditing  # noqa: E402
 from .piano_roll import PianoRollView  # noqa: E402
+from .controller_editor import ControllerView  # noqa: E402
 from . import preferences  # noqa: E402
 from .icons import themed  # noqa: E402
 from .themes import SYSTEM, ThemeSwitcher, available_themes  # noqa: E402
@@ -40,6 +41,7 @@ from .chord_track_dialog import ChordTrackDialog  # noqa: E402
 from .input_dialog import InputDeviceDialog  # noqa: E402
 from .recorder import COUNT_IN, Recorder  # noqa: E402
 from ..output.midi_input import MidiInput, Thru  # noqa: E402
+from ..output.transport import State  # noqa: E402
 from .notes_dialog import NotesDialog  # noqa: E402
 from .output_dialog import OutputDevicesDialog  # noqa: E402
 from .loopback_dialog import LoopbackDialog  # noqa: E402
@@ -83,7 +85,9 @@ def build_segment_menu() -> Gio.Menu:
     # Event Editor. Le voci spente si nascondono ("hidden-when"); _update_segment_actions le accende.
     editors = Gio.Menu()
     for text, action, key in (("Edit in _Grid", "win.edit-grid", "g"), ("Edit in _Notation", "win.edit-notation", "e"),
-                              ("_Event Editor", "win.edit-events", None), ("_Chord Editor", "win.edit-chords", None)):
+                              ("_Event Editor", "win.edit-events", None),
+                              ("C_ontroller Editor", "win.edit-controllers", None),  # 2026-12-21
+                              ("_Chord Editor", "win.edit-chords", None)):
         item = Gio.MenuItem.new(text, action)
         if key:
             item.set_attribute_value("accel", GLib.Variant("s", key))  # tasti G / E (gestiti in on_key)
@@ -296,6 +300,8 @@ def build_menubar() -> Gio.Menu:
     devices_section.append("Output _Devices…", "win.output-devices")
     devices_section.append("_Input Device…", "win.input-device")
     devices_section.append("Audio _Loopback…", "win.audio-loopback")
+    # 2026-12-21: server MCP per i client come Claude Code (editor/mcp), spento di default (scelta dell'utente)
+    devices_section.append("MCP _Server (localhost)", "win.mcp-server")
     file_menu.append_section(None, devices_section)
     quit_section = Gio.Menu()
     quit_section.append("E_xit", "win.quit")
@@ -542,6 +548,7 @@ class MainWindow(Gtk.ApplicationWindow):
             ("edit-grid", lambda *_: self.open_grid(), []),
             ("edit-notation", lambda *_: self.open_notation(), []),
             ("edit-events", lambda *_: self.open_events(), []),
+            ("edit-controllers", lambda *_: self.open_controllers(), []),
             ("edit-chords", lambda *_: self.open_chord_editor(), []),
             ("song-properties", lambda *_: self.open_song_properties(), []),
             ("song-notes", lambda *_: self.session.document and NotesDialog(self, self.session.document).present(), []),
@@ -599,6 +606,7 @@ class MainWindow(Gtk.ApplicationWindow):
 
         theme.connect("change-state", on_theme)
         self.add_action(theme)
+        self._install_mcp_action()
         # strumenti (menu Segment e toolbar): Select è attivo; gli altri per ora disattivati
         self._tool = Gio.SimpleAction.new_stateful("tool", GLib.VariantType.new("s"), GLib.Variant("s", "select"))
         def on_tool(action: Gio.SimpleAction, value: GLib.Variant) -> None:
@@ -730,7 +738,7 @@ class MainWindow(Gtk.ApplicationWindow):
         if self.lookup_action("track-mute") is None:  # azioni non ancora create
             return
         doc = self.session.document
-        tracks_tab = doc is not None and self._current_editor() is None
+        tracks_tab = doc is not None and self._current_editor() is None and self._controller_tab() is None
         track = self.tracks.selected_track() if tracks_tab else None
         notes = track is not None and track.kind != "chords"
         chords = doc.song.chord_track if doc is not None else None
@@ -1084,7 +1092,12 @@ class MainWindow(Gtk.ApplicationWindow):
 
     def editor_views(self) -> list[Gtk.Widget]:
         pages = (self.notebook.get_nth_page(i) for i in range(self.notebook.get_n_pages()))
-        return [p for p in pages if isinstance(p, (PianoRollView, NotationView))]
+        return [p for p in pages if isinstance(p, (PianoRollView, NotationView, ControllerView))]
+
+    def _controller_tab(self) -> ControllerView | None:
+        """Il Controller Editor, se è la scheda in primo piano (non è un editor di note: menu Grid e Notes spenti)."""
+        page = self.notebook.get_nth_page(self.notebook.get_current_page())
+        return page if isinstance(page, ControllerView) else None
 
     def _chord_editor(self, selection: list) -> bool:
         """Segmenti della traccia accordi: si aprono nel Chord Editor (uno alla volta).
@@ -1315,6 +1328,25 @@ class MainWindow(Gtk.ApplicationWindow):
         window.connect("close-request", lambda w: self._event_windows.remove(w) or False)
         window.present()
 
+    def open_controllers(self) -> None:
+        """Segment › Controller Editor: un controllo alla volta dei segmenti selezionati, una traccia sola, in una
+        scheda come la griglia (2026-12-21, richiesta dell'utente)."""
+        doc = self.session.document
+        selection = self._selection_or_message() if doc else None
+        if not selection or self._chord_editor(selection):
+            return
+        selection = [self._original(t, seg) for t, seg in selection]  # un clone si apre sull'originale
+        tracks = {id(t): t for t, _s in selection}
+        if len(tracks) > 1:
+            self.show_message("The Controller Editor shows a single track: select segments of one track only.",
+                              error=True)
+            return
+        track = next(iter(tracks.values()))
+        segments = sorted({id(s): s for _t, s in selection}.values(), key=lambda s: doc.song.segment_span(s)[0])
+        view = ControllerView(doc, track, segments, self.session.transport, get_mode=self.current_tool,
+                              on_message=lambda text, error=True: self.show_message(text, error=error))
+        self._add_tab(view, f"{track.name} · Controllers ({view.first_bar + 1}–{view.last_bar})")
+
     def _original(self, track, seg):
         """(traccia, segmento) dell'originale se `seg` è un clone, altrimenti com'è."""
         song = self.session.document.song
@@ -1470,7 +1502,7 @@ class MainWindow(Gtk.ApplicationWindow):
         if doc is None:
             return None
         song = doc.song
-        view = self._current_editor()
+        view = self._current_editor() or self._controller_tab()
         if view is not None:
             first = view.first_bar
             last = song.bar_count if view.last_bar is None else view.last_bar
@@ -1510,7 +1542,7 @@ class MainWindow(Gtk.ApplicationWindow):
         """File > Close (Ctrl+W): chiude la scheda dell'editor in primo piano; nella scheda Tracce,
         quando non restano altre schede in primo piano, chiude il brano (chiede di salvare le modifiche).
         2026-11-23: richiesta dell'utente; prima Ctrl+W chiudeva solo le schede degli editor."""
-        view = self._current_editor()
+        view = self._current_editor() or self._controller_tab()
         if view is not None:
             self.close_editor(view)
             return
@@ -1536,7 +1568,7 @@ class MainWindow(Gtk.ApplicationWindow):
         self._update_menus()  # Track e Segment tornano grigi
 
     def _zoom(self, direction: int) -> None:
-        view = self._current_editor()
+        view = self._current_editor() or self._controller_tab()
         if view is not None:
             view.zoom_step(direction)
         elif self.session.document is not None:
@@ -1615,7 +1647,8 @@ class MainWindow(Gtk.ApplicationWindow):
         grid = isinstance(editor, PianoRollView)
         # 2026-11-20: senza un brano aperto Track e Segment restano grigi (prima erano
         # attivi ma le voci non facevano nulla)
-        tracks_tab = editor is None and self.session.document is not None
+        # 2026-12-21: il Controller Editor non è la scheda Tracks (Track e Segment spenti) né un editor di note
+        tracks_tab = editor is None and self._controller_tab() is None and self.session.document is not None
         for name in self.SEGMENT_ACTIONS:
             self._enable(name, tracks_tab)
         self._update_segment_actions()
@@ -1707,7 +1740,8 @@ class MainWindow(Gtk.ApplicationWindow):
         (dicono di selezionare dei segmenti)."""
         if self.lookup_action("edit-chords") is None:  # azioni non ancora create (costruzione della finestra)
             return
-        tracks_tab = self._current_editor() is None and self.session.document is not None
+        tracks_tab = self._current_editor() is None and self._controller_tab() is None \
+            and self.session.document is not None
         selection = self.tracks.selection if tracks_tab else []
         chord_tracks = [t for t, _s in selection if t.kind == "chords"]
         note_tracks = [t for t, _s in selection if t.kind != "chords"]
@@ -1729,6 +1763,7 @@ class MainWindow(Gtk.ApplicationWindow):
         notes = tracks_tab and not chord_tracks
         self._enable("edit-grid", notes)
         self._enable("edit-events", notes)
+        self._enable("edit-controllers", notes)
         self._enable("edit-notation", notes and not drums)
 
     def _enable(self, name: str, on: bool) -> None:
@@ -1753,6 +1788,15 @@ class MainWindow(Gtk.ApplicationWindow):
         if focus is not None and focus.get_ancestor(Gtk.Popover) is not None:
             return False  # dentro un menu aperto i tasti (Invio, lettere, Spazio) restano al menu
         name = Gdk.keyval_name(keyval)
+        controllers = self._controller_tab()
+        if controllers is not None and name != "space":
+            # 2026-12-21: col Controller Editor in primo piano i tasti dei segmenti (Canc, G, E, L) non valgono:
+            # Canc cancella il punto selezionato, gli altri restano alla scheda
+            if name in ("Delete", "BackSpace", "KP_Delete") and controllers.selected is not None:
+                controllers._delete(controllers.selected)
+                controllers.area.queue_draw()
+                return True
+            return False
         if name == "Escape" and self.tracks.reordering is not None:
             self.tracks.cancel_reorder()  # Track > Reorder: Esc annulla
             return True
@@ -1797,9 +1841,76 @@ class MainWindow(Gtk.ApplicationWindow):
             window.close()
         self.tracks.shutdown()
         self.player.shutdown()
+        self._stop_mcp()
         self.midi_in.close()
         self.session.close()
         return False
+
+    # --- server MCP (File > MCP Server (localhost), 2026-12-21) ------------------------------------------------
+
+    def _install_mcp_action(self) -> None:
+        """Voce con spunta File › MCP Server (localhost): accende o spegne il server MCP (editor/mcp).
+        Decisione dell'utente (2026-12-21): spento di default; la scelta resta nelle preferenze, così acceso
+        riparte da solo al prossimo avvio."""
+        self._mcp = None
+        action = Gio.SimpleAction.new_stateful("mcp-server", None, GLib.Variant("b", False))
+        action.connect("activate", lambda a, _v: self._set_mcp(not a.get_state().get_boolean()))
+        self.add_action(action)
+        if preferences.load().get("mcp_server", False):
+            GLib.idle_add(lambda: self._set_mcp(True, quiet=True) or False)  # dopo l'apertura della finestra
+
+    def _set_mcp(self, on: bool, quiet: bool = False) -> None:
+        """Accende (`on`) o spegne il server; la spunta segue lo stato vero (porta occupata: resta spento)."""
+        from ..mcp.tools import Context
+
+        if on and self._mcp is None:
+            from ..mcp.server import McpServer
+
+            ctx = Context(document=lambda: self.session.document, transport=self.session.transport,
+                          message=lambda text: self.show_message(text, error=False),
+                          set_listen=lambda track, mute, solo: self.tracks.set_listen(track, mute=mute, solo=solo),
+                          loop=self._mcp_loop, show=self._mcp_show)
+            server = McpServer(ctx)
+            try:
+                server.start()
+            except GLib.Error as exc:
+                self.show_message(f"MCP server not started (port {server.port}): {exc.message}", error=True)
+                on = False
+            else:
+                self._mcp = server
+                if not quiet:
+                    self.show_message(f"MCP server on: {server.url}", error=False)
+        elif not on:
+            self._stop_mcp()
+            if not quiet:
+                self.show_message("MCP server off.", error=False)
+        preferences.save(mcp_server=on)
+        self.lookup_action("mcp-server").set_state(GLib.Variant("b", self._mcp is not None))
+
+    def _mcp_loop(self, loop: tuple[float, float]) -> None:
+        """play_loop dal server MCP: come il pulsante Loop, ma sul tratto chiesto (secondi); l'icona del pulsante
+        lo mostra e pausa o stop lo chiudono come al solito."""
+        t = self.session.transport
+        self.player.looping = True
+        t.set_loop(loop)
+        if t.state is not State.PLAYING:
+            t.play()
+        self.player._loop_icon()
+
+    def _mcp_show(self, track, segments: list, view: str) -> None:
+        """show dal server MCP: seleziona i segmenti nella scheda Tracks e apre partitura o griglia, come farebbe
+        l'utente (la batteria apre sempre la griglia)."""
+        self.tracks.selection = [(track, seg) for seg in segments]
+        self.tracks.redraw_all()
+        if view == "grid":
+            self.open_grid()
+        else:
+            self.open_notation()
+
+    def _stop_mcp(self) -> None:
+        if getattr(self, "_mcp", None) is not None:
+            self._mcp.stop()
+            self._mcp = None
 
     def show_message(self, text: str, seconds: int = 8, error: bool = False) -> None:
         """Messaggio temporaneo nella riga di stato; gli errori in rosso e in grassetto."""

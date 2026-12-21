@@ -31,6 +31,8 @@ styles](https://medium.com/@antoniogallo.it/building-a-music-editor-in-python-an
 - **Play it anywhere**: built-in FluidSynth synthesizer with any SoundFont, or external MIDI ports, with a different sound
   per output (Roland FANTOM EX sound list included).
 - **Record from your MIDI keyboard**, with count-in and metronome.
+- **Compose with an AI assistant**: an optional local MCP server lets Claude Code (or another MCP client) write notes,
+  chords and arrangements straight into the open song.
 - **Open many formats**: MIDI, MuseScore (2.x–4.x), MusicXML, Rosegarden, Yamaha styles, Chord Looper banks.
   **Export** to standard MIDI exactly as it sounds.
 
@@ -91,6 +93,8 @@ Drums get their own grid, with the General MIDI name of every key.
 
 Notes menu: Transpose (semitones, octaves, scale steps), Quantize, Velocity with Humanize, Tie, Slur, Staccato.
 The **Event Editor** lists notes, controllers, pitch bend and aftertouch for fine editing.
+The **Controller Editor** shows one controller at a time as a line over time: pick Volume, Pan, Modulation, Pitch Bend
+or Aftertouch (and any other controller the part already uses) and click, drag or delete its points.
 
 
 ### Chords and guitar strums
@@ -159,6 +163,14 @@ On Linux, **Audio Loopback** plays a USB keyboard's audio through the computer's
 built-in synth.
 
 ![Audio Loopback](docs/screenshots/9-loopback.png)
+
+
+### Compose with an AI assistant
+
+Turn on **File › MCP Server (localhost)** and connect an AI assistant such as Claude Code: ask it for a bass line, a
+chord progression in a given style or a drum groove, and the notes appear in the open song while you watch.
+
+Every change is one `Ctrl+Z` step, and the assistant can press play to let you listen.
 
 
 ### File formats
@@ -410,8 +422,8 @@ Mouse wheel, the same in every view: wheel = along the timeline, `Shift`+wheel =
 - With **Create** drag on an empty lane to draw a new segment; **Move**, **Split**, **Resize** and **Delete** work on the
   segment you click.
 - **Right-click a segment** (or the Segment menu): Duplicate `Ctrl+D`, Make Independent (clones only), Merge, Label… `L`,
-  Import MIDI…, and the editors that fit the segment: Grid, Notation and Event Editor for notes (no Notation for drums),
-  Chord Editor for the chord track.
+  Import MIDI…, and the editors that fit the segment: Grid, Notation, Event Editor and Controller Editor for notes
+  (no Notation for drums), Chord Editor for the chord track.
 - `Ctrl+C` / `Ctrl+X` and `Ctrl+V` paste **clones** at the red play line, on the highlighted track; `Ctrl+Shift+V` pastes
   independent copies.
 - To copy between songs, copy in the first one, open the second and paste: segments arrive as independent copies,
@@ -437,6 +449,19 @@ The same tools and the Notes menu work in the grid and in the notation:
 - **Snap** (bottom bar): 1/1 … 1/32 or Off, separate for grid and notation.
 - Notes can't leave their segment and can't overlap a note of the same pitch: when an edit is not possible the editor
   shows where the notes would go in red and explains why.
+
+
+### Controller Editor
+
+Select segments of one track and choose **Segment › Controller Editor**: it opens in a tab, like the grid.
+
+- The menu at the top picks the controller: Volume, Pan, Modulation, Pitch Bend and Aftertouch are always there; any
+  other controller appears when the part already uses it (for example Expression after a fade).
+- Time runs left to right, the value bottom to top (Pitch Bend has zero in the middle). Between two points the value
+  stays the same, as MIDI plays it. The notes of the track show faintly in the background, for reference.
+- **Click** an empty spot inside a segment to add a point; **drag** a point to move it in time and value; **Delete** or
+  **right-click** removes it. Points snap to the Snap chosen in the bottom bar. Every change can be undone with `Ctrl+Z`.
+- For exact values use the **Event Editor**, which lists every event.
 
 
 ### Chords
@@ -697,6 +722,38 @@ The selected track is the one of the editor in front, otherwise the row highligh
 The input port is remembered and opens again at the next start.
 
 ![Input Device](docs/screenshots/7b-input-device.png)
+
+
+### MCP server (AI assistants)
+
+**File › MCP Server (localhost)** turns on a local [MCP](https://modelcontextprotocol.io) server, so an AI assistant can
+work on the song open in Canovaccio. It is off by default; once on, it stays on at the next start.
+
+The server listens at `http://127.0.0.1:47113/mcp`. To connect Claude Code, run once:
+
+```bash
+claude mcp add --transport http canovaccio http://127.0.0.1:47113/mcp
+```
+
+The assistant can:
+
+- read the song: tracks, segments, notes, chords, tempo, key and time signature;
+- write and replace notes in any bars (guitar strums and phrase slurs too), copy bars, clear bars;
+- transpose (by semitones or within the key), quantize, and shape velocities (crescendo, diminuendo, humanize);
+- label, move, delete and repeat segments, as clones or independent copies;
+- add, change, duplicate, reorder and delete tracks (General MIDI instruments or drums), mute and solo them;
+- write the chord track with a style and section, or recognise the chords from the notes, and generate the accompaniment;
+- print chord symbols above a staff;
+- change title, tempo, key and time signature;
+- set volumes, pan, reverb, chorus and other controllers, with ramps (swells, crescendos), and fade a track in or out;
+- add expression with pitch bend (scoops, falls, bends) and vibrato;
+- play, play a few bars in a loop, stop, go to a bar, open the score or the grid, undo and redo.
+
+It only changes the open song: it cannot save, export or write files. Each change is one `Ctrl+Z` step, named "MCP: …",
+and shows up in the status bar.
+
+The server accepts connections from this computer only, and refuses requests coming from web pages. On a computer
+shared with other users, they can reach it too: turn it on only when you need it.
 
 
 ### Files
