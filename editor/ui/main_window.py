@@ -1864,7 +1864,12 @@ class MainWindow(Gtk.ApplicationWindow):
         from ..mcp.tools import Context
 
         if on and self._mcp is None:
-            from ..mcp.server import McpServer
+            try:
+                from ..mcp.server import McpServer
+            except (ImportError, ValueError):  # 2026-12-22: senza libsoup 3 (gir1.2-soup-3.0) il server non c'è
+                self.show_message("MCP server not available: libsoup 3 is not installed.", error=True)
+                self.lookup_action("mcp-server").set_state(GLib.Variant("b", False))
+                return
 
             ctx = Context(document=lambda: self.session.document, transport=self.session.transport,
                           message=lambda text: self.show_message(text, error=False),

@@ -42,10 +42,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: System packages (GTK 4, PyGObject, FluidSynth, TimGM6mb)
+      - name: System packages (GTK 4, PyGObject, libsoup 3 for the MCP server, FluidSynth, TimGM6mb)
         run: |
           sudo apt-get update
-          sudo apt-get install -y python3-venv python3-gi python3-gi-cairo gir1.2-gtk-4.0 \
+          sudo apt-get install -y python3-venv python3-gi python3-gi-cairo gir1.2-gtk-4.0 gir1.2-soup-3.0 \
             libfluidsynth3 timgm6mb-soundfont librsvg2-common librsvg2-bin adwaita-icon-theme
 
       - name: Python environment
@@ -81,7 +81,7 @@ jobs:
           msystem: UCRT64
           update: true
           pacboy: >-
-            python:p python-pip:p python-gobject:p gtk4:p adwaita-icon-theme:p librsvg:p fluidsynth:p
+            python:p python-pip:p python-gobject:p gtk4:p libsoup3:p adwaita-icon-theme:p librsvg:p fluidsynth:p
             pyinstaller:p python-pillow:p python-pytest:p cc:p meson:p ninja:p cython:p meson-python:p pkgconf:p
 
       - uses: actions/download-artifact@v4
@@ -121,8 +121,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Homebrew packages (GTK 4, PyGObject, FluidSynth)
-        run: brew install gtk4 pygobject3 fluid-synth librsvg adwaita-icon-theme
+      - name: Homebrew packages (GTK 4, PyGObject, libsoup 3, FluidSynth)
+        run: brew install gtk4 pygobject3 libsoup fluid-synth librsvg adwaita-icon-theme
 
       - uses: actions/download-artifact@v4
         with:

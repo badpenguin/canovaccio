@@ -269,24 +269,25 @@ On the Mac the keyboard shortcuts use `Cmd` where this page says `Ctrl`.
 
 These instructions are for Linux.
 
-Requirements: Python **3.12** or newer, GTK **4**, PyGObject, FluidSynth.
+Requirements: Python **3.12** or newer, GTK **4**, PyGObject, FluidSynth, libsoup **3** (for the MCP server).
 
 **Ubuntu 24.04 / Debian 13**
 
 ```bash
-sudo apt install git python3-venv python3-gi python3-gi-cairo gir1.2-gtk-4.0 libfluidsynth3 fluid-soundfont-gm
+sudo apt install git python3-venv python3-gi python3-gi-cairo gir1.2-gtk-4.0 gir1.2-soup-3.0 libfluidsynth3 \
+  fluid-soundfont-gm
 ```
 
 **Fedora**
 
 ```bash
-sudo dnf install git python3-gobject gtk4 fluidsynth-libs fluid-soundfont-gm
+sudo dnf install git python3-gobject gtk4 libsoup3 fluidsynth-libs fluid-soundfont-gm
 ```
 
 **Arch Linux**
 
 ```bash
-sudo pacman -S git python-gobject gtk4 fluidsynth soundfont-fluid
+sudo pacman -S git python-gobject gtk4 libsoup3 fluidsynth soundfont-fluid
 ```
 
 Then get the code and create the Python environment. The environment uses the system's PyGObject and pycairo, so it is
